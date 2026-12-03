@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -18,6 +19,7 @@ from .models import (
     TARGET_FILE,
     VOCAB_SIZE,
     WEIGHTS_SEED,
+    WeightError,
     load_models,
     table_sha256,
 )
@@ -32,12 +34,22 @@ from .schemas import (
 )
 
 
+log = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     weights_dir = os.environ.get("WEIGHTS_DIR")
-    app.state.draft, app.state.target = load_models(
-        Path(weights_dir) if weights_dir else None
-    )
+    try:
+        app.state.draft, app.state.target = load_models(
+            Path(weights_dir) if weights_dir else None
+        )
+    except WeightError as exc:
+        # Repair failed (e.g. read-only volume or I/O error): abort startup so
+        # the orchestrator can surface the failure and restart the instance
+        # with the same volume after the fault has been cleared.
+        log.critical("weight table repair failed, aborting startup: %s", exc)
+        raise
     yield
 
 

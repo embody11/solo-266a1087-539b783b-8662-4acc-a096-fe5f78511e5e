@@ -13,6 +13,10 @@ COPY scripts ./scripts
 COPY weights ./weights
 
 RUN useradd --system --uid 10001 appuser
+# The image-bundled weights stay the read-only fast path, but a mounted
+# WEIGHTS_DIR must be writable by the unprivileged user so startup repair
+# (atomic temp-file write + rename, plus .weights.lock) can run.
+RUN chown -R appuser:appuser /srv/weights
 USER appuser
 
 EXPOSE 8000
